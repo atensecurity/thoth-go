@@ -53,6 +53,9 @@ type enforcerRequest struct {
 	ClientFindings *ClientFindings `json:"client_findings,omitempty"`
 	// DataHandling declares what this client withheld before sending.
 	DataHandling map[string]any `json:"data_handling,omitempty"`
+	// ClientRequestError is set only on the observe-mode record of a request the
+	// SDK could not build: a class from a closed set, never a value or message.
+	ClientRequestError string `json:"client_request_error,omitempty"`
 }
 
 // EnforcerClient calls the Thoth enforcement service to obtain a pre-execution decision.
@@ -65,6 +68,8 @@ type EnforcerClient struct {
 	dataHandling *DataHandling
 	// usage is the model usage waiting to ride on the next request.
 	usage pendingUsage
+	// capability caches whether the enforcer records client_request_error.
+	capability capabilityCache
 }
 
 // WithDataHandling sets the source-side data handling applied to every request.
@@ -208,6 +213,8 @@ func (c *EnforcerClient) Check(ctx context.Context, check CheckRequest) (Enforce
 		// Never sent: its usage goes with the next call. Class only, no arguments in logs.
 		c.restoreUsage(usage)
 		log.Printf("thoth: ERROR: request could not be built (%T), blocked locally", err)
+		// Observe only: leave a record that enforcing would have blocked this call.
+		c.recordUnbuiltRequest(ctx, reqBody, classifyRequestError(reqBody.ToolArgs))
 		return requestNotBuiltDecision(), fmt.Errorf("thoth: enforcer marshal: %w", err)
 	}
 
@@ -217,6 +224,7 @@ func (c *EnforcerClient) Check(ctx context.Context, check CheckRequest) (Enforce
 	if len(buf) > MaxRequestBytes {
 		log.Printf("thoth: ERROR: request of %d bytes is over the %d-byte enforcer limit, blocked locally", len(buf), MaxRequestBytes)
 		c.restoreUsage(usage)
+		c.recordUnbuiltRequest(ctx, reqBody, requestErrorTooLarge)
 		return requestTooLargeDecision(), ErrRequestTooLarge
 	}
 

@@ -54,3 +54,9 @@ does not have. A call that such a rule would examine is held for review (`STEP_U
 `args_withheld`) rather than decided blind, and with `drop` some checks fall back on tool-name heuristics.
 This option limits what Thoth receives; it does not make any statement about what your own tools, logs or
 other services do with the values.
+
+## A request the SDK cannot build (observe mode)
+
+In observe mode, when a call's request cannot be built (a value with no JSON form, such as NaN, a channel or a failing marshaller; an out-of-range date; or a request over 4 MiB), the SDK sends a second, small request to an enforcer that reports support for it. That request carries one value from a fixed set (`non_finite_number`, `unserialisable_value`, `too_deep`, `invalid_date`, `too_large`) and the identifiers of the call: no arguments, no argument values, no error text and no findings. The tool still runs, the reply is ignored and a failure is swallowed. In enforce mode nothing is sent and the call is blocked locally.
+
+When any data handling is configured for the client (tool arguments or prompts), that request skips the normal transform, so it carries identifiers only: agent, tenant, user, tool name, session, session tool calls, approved scope, environment, mode, trace and attestation ids, time, and data classification if the call has one. The identity binding is rebuilt from the agent, tenant and user ids alone, dropping any other entry. Task, auth and delegation context, metadata, session intent, purpose and model fields are left out.
