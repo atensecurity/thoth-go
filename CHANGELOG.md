@@ -4,9 +4,11 @@ All notable changes to `thoth-go` are documented in this file.
 
 ## Unreleased
 
+## 0.1.24 - 2026-11-29
+
 ### Fixed
 
-- The check that decides whether observe mode may send the record for a request that cannot be built (added in 0.1.23) now reads `GET /v1/capabilities` first and falls back to `GET /health`. On the hosted API only `/v1/*` reaches the enforcer, so 0.1.23 read an answer with no capabilities there and sent nothing. The new path carries no credentials, follows no redirects, reads at most 64 KiB and has the same 2 second limit and cache as before; an older or customer-hosted enforcer without `/v1/capabilities` is still read on `/health`. It needs the platform release that serves `/v1/capabilities`.
+- The check that decides whether observe mode may send the record for a request that cannot be built (added in 0.1.23) now reads `GET /v1/capabilities` first and falls back to `GET /health`. On the hosted API only `/v1/*` reaches the enforcer, so 0.1.23 read an answer with no capabilities there and sent nothing. The new path carries no credentials, follows no redirects, reads at most 64 KiB and has the same 2 second limit and cache as before; an older or customer-hosted enforcer without `/v1/capabilities` is still read on `/health`. It needs platform v0.6.44 or later, which serves `/v1/capabilities`.
 
 ## 0.1.23 - 2026-11-28
 
