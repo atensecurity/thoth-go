@@ -23,12 +23,18 @@ type fakeEnforcer struct {
 	healthJS string
 	enforce  [][]byte
 	healthN  int
-	status   int
-	srv      *httptest.Server
+	// v1 is the status of GET /v1/capabilities; the default 404 is an older
+	// enforcer, so the tests exercise the /health fallback unless they set it.
+	v1     int
+	v1JS   string
+	v1N    int
+	v1Hdr  http.Header
+	status int
+	srv    *httptest.Server
 }
 
 func newFakeEnforcer(t *testing.T, supported bool) *fakeEnforcer {
-	f := &fakeEnforcer{health: 200, status: 200}
+	f := &fakeEnforcer{health: 200, status: 200, v1: 404}
 	if supported {
 		f.healthJS = `{"status":"ok","capabilities":{"client_request_error":true}}`
 	} else {
@@ -38,6 +44,11 @@ func newFakeEnforcer(t *testing.T, supported bool) *fakeEnforcer {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		switch r.URL.Path {
+		case "/v1/capabilities":
+			f.v1N++
+			f.v1Hdr = r.Header.Clone()
+			w.WriteHeader(f.v1)
+			_, _ = w.Write([]byte(f.v1JS))
 		case "/health":
 			f.healthN++
 			w.WriteHeader(f.health)
@@ -66,6 +77,14 @@ func (f *fakeEnforcer) healthReads() int {
 	defer f.mu.Unlock()
 	return f.healthN
 }
+
+func (f *fakeEnforcer) v1Reads() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.v1N
+}
+
+const capTrue = `{"capabilities":{"client_request_error":true}}`
 
 type badMarshal struct{}
 
@@ -253,7 +272,7 @@ func TestFlaggedFailureIsSwallowedAndUsageRestored(t *testing.T) {
 func TestFlaggedSendHasShortTimeout(t *testing.T) {
 	block := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/health" {
+		if r.URL.Path == "/health" || r.URL.Path == "/v1/capabilities" {
 			_, _ = w.Write([]byte(`{"capabilities":{"client_request_error":true}}`))
 			return
 		}
@@ -505,5 +524,150 @@ func TestTracerObserveRunsToolAndRecordsFlag(t *testing.T) {
 	}
 	if len(f.bodies()) != 1 || !bytes.Contains(f.bodies()[0], []byte(`"client_request_error":"non_finite_number"`)) {
 		t.Fatalf("bodies: %q", f.bodies())
+	}
+}
+
+func nanCheck(c *EnforcerClient) {
+	_, _ = c.Check(context.Background(), observeCheck(map[string]any{"v": math.NaN()}, Observe))
+}
+
+func TestSupportedOnV1CapabilitiesReadsOnlyThatAndSends(t *testing.T) {
+	f := newFakeEnforcer(t, false)
+	f.v1, f.v1JS = 200, capTrue
+	c := NewEnforcerClient(f.srv.URL, "key", true)
+	nanCheck(c)
+	if f.v1Reads() != 1 || f.healthReads() != 0 || len(f.bodies()) != 1 {
+		t.Fatalf("v1=%d health=%d flagged=%d, want 1 0 1", f.v1Reads(), f.healthReads(), len(f.bodies()))
+	}
+}
+
+func TestV1NotFoundFallsBackToHealth(t *testing.T) {
+	f := newFakeEnforcer(t, true)
+	c := NewEnforcerClient(f.srv.URL, "key", true)
+	nanCheck(c)
+	if f.v1Reads() != 1 || f.healthReads() != 1 || len(f.bodies()) != 1 {
+		t.Fatalf("v1=%d health=%d flagged=%d, want 1 1 1", f.v1Reads(), f.healthReads(), len(f.bodies()))
+	}
+}
+
+func TestV1UnsupportedFallsBackToHealth(t *testing.T) {
+	f := newFakeEnforcer(t, true)
+	f.v1, f.v1JS = 200, `{"capabilities":{"client_request_error":false}}`
+	c := NewEnforcerClient(f.srv.URL, "key", true)
+	nanCheck(c)
+	if f.healthReads() != 1 || len(f.bodies()) != 1 {
+		t.Fatalf("health=%d flagged=%d, want 1 1", f.healthReads(), len(f.bodies()))
+	}
+}
+
+func TestNeitherPathSupportedSendsNothing(t *testing.T) {
+	f := newFakeEnforcer(t, false)
+	f.v1, f.v1JS = 200, `{"capabilities":{}}`
+	c := NewEnforcerClient(f.srv.URL, "key", true)
+	nanCheck(c)
+	if f.v1Reads() != 1 || f.healthReads() != 1 || len(f.bodies()) != 0 {
+		t.Fatalf("v1=%d health=%d flagged=%d, want 1 1 0", f.v1Reads(), f.healthReads(), len(f.bodies()))
+	}
+}
+
+func TestV1OversizedOrMalformedFallsBack(t *testing.T) {
+	for name, body := range map[string]string{
+		"padded past 64 KiB": capTrue + strings.Repeat(" ", 70*1024),
+		"trailing junk":      capTrue + `{"x"`,
+		"garbage":            `nope`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeEnforcer(t, true)
+			f.v1, f.v1JS = 200, body
+			c := NewEnforcerClient(f.srv.URL, "key", true)
+			nanCheck(c)
+			if f.healthReads() != 1 || len(f.bodies()) != 1 {
+				t.Fatalf("health=%d flagged=%d, want 1 1", f.healthReads(), len(f.bodies()))
+			}
+		})
+	}
+}
+
+func TestV1ServerErrorFallsBackToHealth(t *testing.T) {
+	f := newFakeEnforcer(t, true)
+	f.v1, f.v1JS = 503, capTrue
+	c := NewEnforcerClient(f.srv.URL, "key", true)
+	nanCheck(c)
+	if f.healthReads() != 1 || len(f.bodies()) != 1 {
+		t.Fatalf("health=%d flagged=%d, want 1 1", f.healthReads(), len(f.bodies()))
+	}
+}
+
+func TestV1AnswerIsCachedForTheLongTTLAndNotReread(t *testing.T) {
+	f := newFakeEnforcer(t, false)
+	f.v1, f.v1JS = 200, capTrue
+	c := NewEnforcerClient(f.srv.URL, "key", true)
+	for i := 0; i < 3; i++ {
+		nanCheck(c)
+	}
+	if f.v1Reads() != 1 || len(f.bodies()) != 3 {
+		t.Fatalf("v1=%d flagged=%d, want 1 3", f.v1Reads(), len(f.bodies()))
+	}
+	c.capability.mu.Lock()
+	d := time.Until(c.capability.expires)
+	c.capability.mu.Unlock()
+	if d < capabilityTTL-time.Minute {
+		t.Errorf("cached for %v, want about %v", d, capabilityTTL)
+	}
+}
+
+func TestBothPathsFailingIsCachedBriefly(t *testing.T) {
+	f := newFakeEnforcer(t, true)
+	f.v1, f.health = 500, 503
+	c := NewEnforcerClient(f.srv.URL, "key", true)
+	nanCheck(c)
+	nanCheck(c)
+	if f.v1Reads() != 1 || f.healthReads() != 1 {
+		t.Errorf("v1=%d health=%d, want 1 1 (failure cached)", f.v1Reads(), f.healthReads())
+	}
+	c.capability.mu.Lock()
+	d := time.Until(c.capability.expires)
+	c.capability.mu.Unlock()
+	if d <= 0 || d > capabilityFailureTTL+time.Second {
+		t.Errorf("failure cached for %v, want about %v", d, capabilityFailureTTL)
+	}
+}
+
+func TestV1ReadHasNoCredentials(t *testing.T) {
+	f := newFakeEnforcer(t, false)
+	f.v1, f.v1JS = 200, capTrue
+	c := NewEnforcerClient(f.srv.URL, "secret-key", true)
+	nanCheck(c)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.v1Hdr.Get("X-Api-Key") != "" || f.v1Hdr.Get("Authorization") != "" {
+		t.Error("GET /v1/capabilities carried credentials")
+	}
+}
+
+func TestCapabilityReadsCarryNoCredentialsAndFollowNoRedirect(t *testing.T) {
+	var mu sync.Mutex
+	var auth, elsewhere, reads int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/v1/capabilities", "/health":
+			reads++
+			if r.Header.Get("X-Api-Key") != "" || r.Header.Get("Authorization") != "" {
+				auth++
+			}
+			http.Redirect(w, r, "/elsewhere", http.StatusFound)
+		case "/elsewhere":
+			elsewhere++
+		}
+	}))
+	defer srv.Close()
+	c := NewEnforcerClient(srv.URL, "secret-key", true)
+	nanCheck(c)
+	mu.Lock()
+	defer mu.Unlock()
+	if reads != 2 || auth != 0 || elsewhere != 0 {
+		t.Errorf("reads=%d auth=%d followed=%d, want 2 0 0", reads, auth, elsewhere)
 	}
 }

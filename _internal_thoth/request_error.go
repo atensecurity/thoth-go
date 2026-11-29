@@ -155,7 +155,7 @@ func (w *argWalk) revisit(p uintptr) bool {
 }
 
 // capabilitySupported says whether the enforcer records client_request_error. It
-// reads GET /health at most once per capabilityTTL, treats a missing key, any
+// reads GET /v1/capabilities, then GET /health, at most once per capabilityTTL, treats a missing key, any
 // error and any non-2xx as unsupported, and logs the unsupported answer once.
 func (c *EnforcerClient) capabilitySupported(ctx context.Context) bool {
 	c.capability.mu.Lock()
@@ -178,14 +178,27 @@ func (c *EnforcerClient) capabilitySupported(ctx context.Context) bool {
 	return supported
 }
 
-// readCapability reads GET /health. clean is true only for a well-formed 2xx
-// answer (supported or not); anything else is unsupported and not clean. The
-// request carries no credentials (the endpoint is unauthenticated) and follows
-// no redirect, so the key can never be sent elsewhere.
+// readCapability reads GET /v1/capabilities first (on the hosted API only /v1/*
+// reaches the enforcer) and, unless that answers supported, falls back to
+// GET /health, which an older or customer-hosted enforcer serves. A supported
+// first answer sends no second request; otherwise the /health result is the
+// final outcome. clean is true only for a well-formed 2xx answer.
 func (c *EnforcerClient) readCapability(ctx context.Context) (supported, clean bool) {
+	if supported, _ := c.readCapabilityAt(ctx, "/v1/capabilities"); supported {
+		return true, true
+	}
+	return c.readCapabilityAt(ctx, "/health")
+}
+
+// readCapabilityAt reads one capability endpoint. clean is true only for a
+// well-formed 2xx answer (supported or not); anything else is unsupported and
+// not clean. The request carries no credentials (the endpoints are
+// unauthenticated) and follows no redirect, so the key can never be sent
+// elsewhere. Each read has its own deadline.
+func (c *EnforcerClient) readCapabilityAt(ctx context.Context, path string) (supported, clean bool) {
 	ctx, cancel := context.WithTimeout(ctx, requestErrorTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/health", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
 		return false, false
 	}
