@@ -1087,6 +1087,55 @@ func TestWrapTool_PropagatesUserScopeAndSessionIntent(t *testing.T) {
 	}
 }
 
+// A new agent's first call, with only tenant, agent and key set: the request names the user
+// "system" at the top level and in the identity binding, like the Python and TypeScript SDKs.
+// backend/python/services/enforcer/tests/fixtures/sdk_default_first_call_wire_bodies.json
+// holds the three SDKs' bodies and the enforcer tests read it.
+func TestWrapTool_DefaultFirstCallNamesTheSystemUser(t *testing.T) {
+	t.Setenv("THOTH_USER_ID", "")
+	var got capturedEnforceRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != enforcePath {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Fatalf("decode request: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(enforcerResponse{Decision: "ALLOW"})
+	}))
+	defer srv.Close()
+
+	client, err := sdk.NewClient(sdk.Config{
+		APIURL:   srv.URL,
+		APIKey:   "test-key",
+		TenantID: "test-tenant",
+		AgentID:  "test-agent",
+		Timeout:  2 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	defer client.Close()
+
+	tool := client.WrapTool("read_file", func(_ context.Context, input string) (string, error) {
+		return input, nil
+	})
+	if _, err := tool(context.Background(), testHello); err != nil {
+		t.Fatalf("WrapTool(default first call): unexpected error: %v", err)
+	}
+	if got.UserID != "system" {
+		t.Fatalf("user_id = %q, want %q", got.UserID, "system")
+	}
+	if got.IdentityBinding["user_id"] != "system" {
+		t.Fatalf("identity_binding.user_id = %v, want %q", got.IdentityBinding["user_id"], "system")
+	}
+	if got.IdentityBinding["agent_id"] != "test-agent" || got.IdentityBinding["tenant_id"] != "test-tenant" {
+		t.Fatalf("identity_binding = %v, want the agent and tenant", got.IdentityBinding)
+	}
+}
+
 func TestWrapTool_PropagatesModelAndMCPContext(t *testing.T) {
 	var got capturedEnforceRequest
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

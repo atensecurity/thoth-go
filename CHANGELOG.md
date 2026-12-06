@@ -4,6 +4,10 @@ All notable changes to `thoth-go` are documented in this file.
 
 ## Unreleased
 
+### Fixed
+
+- A client with no `UserID` and no `THOTH_USER_ID` now sends the user `system`, as the Python and TypeScript SDKs do. Before, it sent no user, so the enforcer had no human principal and refused a new agent's first call with `identity_missing_fields`, even in observe mode. A user you set, in `Config.UserID` or `THOTH_USER_ID`, is sent as before, and the enforcer still refuses a request that carries no user. A new agent with no registered scope is observed, not refused, on platform v0.6.48 or later.
+
 ## 0.1.24 - 2026-11-29
 
 Requires platform: v0.6.44

@@ -38,7 +38,7 @@
 //	THOTH_ENFORCEMENT — legacy alias for enforcement mode override
 //	THOTH_ENFORCEMENT_TRACE_ID — explicit cross-service trace ID override
 //	THOTH_ACTION_ATTESTATION_ID — optional per-action attestation ID override
-//	THOTH_USER_ID    — user identifier for policy evaluation
+//	THOTH_USER_ID    — user identifier for policy evaluation (default "system")
 //	THOTH_APPROVED_SCOPE — comma-delimited approved tool names
 //	THOTH_SESSION_INTENT — HIPAA minimum-necessary session intent
 //	THOTH_PURPOSE — default purpose context for tool calls
@@ -106,7 +106,8 @@ type Config struct {
 	Environment string
 
 	// UserID identifies the user on whose behalf the agent is acting.
-	// Env fallback: THOTH_USER_ID.
+	// Env fallback: THOTH_USER_ID. Default: "system", the same as the Python and
+	// TypeScript SDKs, so an agent that acts for no one still has a caller.
 	UserID string
 
 	// IdentityBinding carries actor/tenant/user identity attributes used
@@ -260,6 +261,13 @@ func applyEnvFallbacks(cfg Config) Config {
 	if cfg.UserID == "" {
 		cfg.UserID = os.Getenv("THOTH_USER_ID")
 	}
+	// The Python and TypeScript SDKs send "system" when no user is given. Without
+	// one the enforcer has no human principal and refuses the agent's first call
+	// (identity_missing_fields), even in observe mode. "system" is a name for an
+	// unattended caller, never a person: it is recorded as sent.
+	if strings.TrimSpace(cfg.UserID) == "" {
+		cfg.UserID = defaultUserID
+	}
 	if len(cfg.ApprovedScope) == 0 {
 		if scope := os.Getenv("THOTH_APPROVED_SCOPE"); scope != "" {
 			parts := strings.Split(scope, ",")
@@ -385,6 +393,9 @@ type DeliveryStatus = ithoth.DeliveryStatus
 // DefaultAPIURL is the API for trial and self-serve workspaces. Enterprise
 // workspaces have their own host and set it with Config.APIURL or THOTH_API_URL.
 const DefaultAPIURL = "https://api.atensecurity.com"
+
+// defaultUserID is the user sent when neither Config.UserID nor THOTH_USER_ID is set.
+const defaultUserID = "system"
 
 // NewClient initializes a Thoth SDK client.
 func NewClient(cfg Config) (*Client, error) {
