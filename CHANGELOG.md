@@ -4,9 +4,15 @@ All notable changes to `thoth-go` are documented in this file.
 
 ## Unreleased
 
+## 0.1.25 - 2026-12-09
+
+### Changed
+
+- A client with no `UserID` and no `THOTH_USER_ID` (or a blank one) now sends the user `system`, as the Python and TypeScript SDKs do. Before, it sent no user, so the enforcer had no human principal and refused a new agent's first call with `identity_missing_fields`, even in observe mode. A user you set, in `Config.UserID` or `THOTH_USER_ID`, is sent as before, and the enforcer still refuses a request that carries no user. Decisions for a client that names no user are now recorded with the user `system`, so set a user if your rules or reports depend on who the agent acts for. A new agent with no registered scope is observed, not refused, on platform v0.6.48 or later.
+
 ### Fixed
 
-- A client with no `UserID` and no `THOTH_USER_ID` now sends the user `system`, as the Python and TypeScript SDKs do. Before, it sent no user, so the enforcer had no human principal and refused a new agent's first call with `identity_missing_fields`, even in observe mode. A user you set, in `Config.UserID` or `THOTH_USER_ID`, is sent as before, and the enforcer still refuses a request that carries no user. A new agent with no registered scope is observed, not refused, on platform v0.6.48 or later.
+- A 402 from the enforcer whose body is a billing error now blocks with Thoth's own message and the reason code `billing_<code>`, whatever the fail-open setting, as the Python SDK does. Before, it was an ordinary rejection (`enforcer rejected request (status=402)`), so a workspace that had used its governed actions got no explanation. Any other 402 is unchanged. The message is logged once per reason, not once per tool call.
 
 ## 0.1.24 - 2026-11-29
 

@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -135,6 +136,58 @@ var fallbackDecision = EnforcementDecision{
 	Reason:   "enforcer unavailable",
 }
 
+const (
+	billingDefaultMessage = "Thoth billing requires attention before governed actions can continue."
+	billingDefaultCode    = "billing_error"
+	// A billing answer is a few hundred bytes; a body past this is not read.
+	maxBillingBodyBytes = 8 * 1024
+)
+
+// billingLogged holds the billing reasons already logged, so a workspace that is out of actions
+// logs once per reason, not once per tool call. The Python and TypeScript SDKs do the same.
+var billingLogged sync.Map
+
+// billingDecision reads a 402 whose body is a billing_error: it blocks with Thoth's own message,
+// whatever the fail-open setting (fail-open covers outages, not an unpaid or exhausted workspace).
+// Any other 402, or a billing_error on another status, is an ordinary rejection (ok false). The
+// wording and the reason code match the Python and TypeScript SDKs; testdata/sdk/refusal_golden.json
+// pins all three.
+func billingDecision(resp *http.Response) (EnforcementDecision, bool) {
+	if resp.StatusCode != http.StatusPaymentRequired {
+		return EnforcementDecision{}, false
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBillingBodyBytes+1))
+	if err != nil || len(raw) > maxBillingBodyBytes {
+		return EnforcementDecision{}, false
+	}
+	var body struct {
+		Error struct {
+			Type    string `json:"type"`
+			Code    any    `json:"code"`
+			Message any    `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(raw, &body) != nil || body.Error.Type != "billing_error" {
+		return EnforcementDecision{}, false
+	}
+	message, _ := body.Error.Message.(string)
+	if message == "" {
+		message = billingDefaultMessage
+	}
+	code, _ := body.Error.Code.(string)
+	if code == "" {
+		code = billingDefaultCode
+	}
+	if _, seen := billingLogged.LoadOrStore(code, struct{}{}); !seen {
+		log.Printf("thoth: ERROR: %s", message)
+	}
+	return EnforcementDecision{
+		Decision:           DecisionBlock,
+		Reason:             message,
+		DecisionReasonCode: "billing_" + code,
+	}, true
+}
+
 var failOpenDecision = EnforcementDecision{
 	Decision: DecisionAllow,
 	Reason:   "enforcer unavailable (fail-open)",
@@ -255,6 +308,9 @@ func (c *EnforcerClient) Check(ctx context.Context, check CheckRequest) (Enforce
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError {
 			c.restoreUsage(usage)
+		}
+		if billing, ok := billingDecision(resp); ok {
+			return billing, nil
 		}
 		if c.failOpen && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError) {
 			log.Printf(
