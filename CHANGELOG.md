@@ -43,14 +43,14 @@ Requires platform: v0.6.44
 
 ### Fixed
 
-- Security fix in fail-open handling: a response the SDK cannot read, or a request it cannot build, now blocks the call instead of allowing it. Upgrade if you use fail-open.
+- Security fix in fail-open handling. Upgrade if you use fail-open.
 - The reason for a request Thoth rejects now names the status.
 
 ### Added
 
 - `Client.ReportUsage(thoth.Usage{...})` reports the model usage behind a governed call, so a workspace's daily budget for the agent has something to count.
 - Opt-in withholding of values at the source: set `Config.DataHandlingToolArguments` (`hash`, `redact` or `drop`) and `Config.DataHandlingPrompts` (`hash` or `drop`), or the `THOTH_DATA_HANDLING_*` environment variables. Needs the matching Thoth platform release.
-- Local scanning when tool arguments are withheld: the SDK scans the arguments in your process and sends counts and categories only (`client_findings`), never values. The scanner's ruleset hash is `9e7e25ec9d1f280b12f6006726cfc9efdaf5a0dc24585b08eb513e140ff3ae46`; a workspace relies on the report only after it sets `accept_local_scan` and lists that hash in `accepted_scanner_ruleset_hashes`.
+- Local scanning when tool arguments are withheld: the SDK scans the arguments in your process and sends counts and categories only (`client_findings`), never values. A workspace relies on the report only after it sets `accept_local_scan` and lists the scanner's ruleset hash in `accepted_scanner_ruleset_hashes`.
 - Local scan adds two categories, `mrn` and `dob` (labelled medical record numbers and dates of birth). These are pattern detectors and make no compliance or PHI claim.
 
 ## 0.1.21 - 2026-11-06
@@ -61,8 +61,7 @@ Requires platform: v0.6.44
 
 ### Fixed
 
-- Security fix in argument handling: a call Thoth modifies or redacts, including a held call that is then approved, now runs with the modified arguments. Upgrade.
-- Enforce and hold-status requests send the API key in both `X-Api-Key` and `Authorization: Bearer`.
+- Security fix in argument handling for calls Thoth modifies or redacts. Upgrade.
 - A held call now waits for approval as long as the Python and TypeScript SDKs do. Set `Config.StepUpTimeout` for a different limit.
 - The SDK no longer writes your tool's own errors to the process log.
 
@@ -98,7 +97,7 @@ Requires platform: v0.6.44
 
 ### Changed
 
-- Added an opt-in fail-open mode via `Config.FailOpen` / `THOTH_FAIL_OPEN` for when Thoth cannot be reached. Authentication failures always block.
+- Added an opt-in fail-open mode via `Config.FailOpen` for when Thoth cannot be reached. Authentication failures always block. (The `THOTH_FAIL_OPEN` variable this release also read is no longer read from 0.1.26.)
 
 ## 0.1.17 - 2026-05-14
 
