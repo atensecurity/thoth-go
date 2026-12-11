@@ -351,7 +351,7 @@ type Config struct {
 	StepUpTimeout time.Duration
 
 	// FailOpen allows tool execution when enforcement infrastructure is unavailable
-	// (network error, 429, or 5xx). Auth failures still block.
+	// (network error, timeout, or 5xx). Auth failures and rate limiting (429) still block.
 	FailOpen bool
 
 	// DataHandling is the resolved source-side data handling (see

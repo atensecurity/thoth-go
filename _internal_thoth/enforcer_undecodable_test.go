@@ -48,9 +48,26 @@ func TestEnforcerClient_UnparseableSuccessBodyBlocksInBothModes(t *testing.T) {
 	}
 }
 
+// A 429 is a refusal to decide, not an outage: it blocks with fail-open on or off.
+func TestEnforcerClient_RateLimitedBlocksInBothModes(t *testing.T) {
+	t.Parallel()
+	for _, failOpen := range []bool{true, false} {
+		srv := makeEnforcerServer(t, thoth.DecisionAllow, "x", http.StatusTooManyRequests)
+		client := thoth.NewEnforcerClient(srv.URL, "", failOpen)
+		dec, err := client.Check(context.Background(), thoth.CheckRequest{ToolName: "tool", SessionID: "s"})
+		srv.Close()
+		if err == nil || dec.Decision != thoth.DecisionBlock {
+			t.Errorf("failOpen=%v: dec=%q err=%v, want BLOCK with an error", failOpen, dec.Decision, err)
+		}
+		if dec.Reason != "enforcer rate limited (status=429)" {
+			t.Errorf("failOpen=%v: reason %q", failOpen, dec.Reason)
+		}
+	}
+}
+
 func TestEnforcerClient_FailOpenStillAllowsInfrastructureFailures(t *testing.T) {
 	t.Parallel()
-	for _, status := range []int{http.StatusServiceUnavailable, http.StatusTooManyRequests} {
+	for _, status := range []int{http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable} {
 		srv := makeEnforcerServer(t, thoth.DecisionBlock, "x", status)
 		client := thoth.NewEnforcerClient(srv.URL, "", true)
 		dec, err := client.Check(context.Background(), thoth.CheckRequest{ToolName: "tool", SessionID: "s"})

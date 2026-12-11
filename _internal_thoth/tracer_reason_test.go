@@ -33,6 +33,8 @@ func TestWrapTool_CallerSeesSpecificBlockReason(t *testing.T) {
 	defer garbage.Close()
 	forbidden := status(http.StatusForbidden)
 	defer forbidden.Close()
+	limited := status(http.StatusTooManyRequests)
+	defer limited.Close()
 	cases := []struct {
 		name string
 		url  string
@@ -42,6 +44,7 @@ func TestWrapTool_CallerSeesSpecificBlockReason(t *testing.T) {
 		{"request not built", garbage.URL, map[string]any{"v": math.NaN()}, "request could not be built"},
 		{"not understood", garbage.URL, nil, "enforcer response not understood"},
 		{"rejected", forbidden.URL, nil, "enforcer rejected request (status=403)"},
+		{"rate limited", limited.URL, nil, "enforcer rate limited (status=429)"},
 	}
 	for _, tc := range cases {
 		for _, failOpen := range []bool{true, false} {
@@ -64,7 +67,7 @@ func TestWrapTool_CallerSeesSpecificBlockReason(t *testing.T) {
 // with the generic reason family. Observe mode never blocks.
 func TestWrapTool_ReasonChangeNeverTurnsOutageIntoDifferentOutcome(t *testing.T) {
 	t.Parallel()
-	for _, code := range []int{http.StatusServiceUnavailable, http.StatusTooManyRequests} {
+	for _, code := range []int{http.StatusServiceUnavailable, http.StatusInternalServerError} {
 		code := code
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
 		ran, err := wrappedCall(t, srv.URL, true, thoth.Block, nil)

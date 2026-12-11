@@ -3,8 +3,8 @@
 //
 // Thoth wraps your agent's tool functions with pre-execution policy checks
 // (enforcer) and asynchronous behavioral event emission (HTTP). Enforcement is
-// fail-closed by default; set FailOpen (or THOTH_FAIL_OPEN=true) to allow tool
-// execution when enforcement infrastructure is unavailable.
+// fail-closed by default; set Config.FailOpen in code to allow tool execution
+// when enforcement infrastructure is unavailable.
 //
 // Quick start:
 //
@@ -53,7 +53,6 @@
 //	THOTH_MCP_RUNTIME_IDENTITY — optional runtime identity propagated for MCP capability checks
 //	THOTH_REQUEST_METADATA_JSON — optional JSON metadata merged into enforce payload
 //	THOTH_LOG_LEVEL — optional SDK decision-log level override (falls back to LOG_LEVEL)
-//	THOTH_FAIL_OPEN — when true, enforcer transport/5xx/429 failures allow tool execution
 //	THOTH_DATA_HANDLING_TOOL_ARGUMENTS — opt-in: hash, redact or drop tool-argument values before they leave the process
 //	THOTH_DATA_HANDLING_PROMPTS — opt-in: hash or drop prompt-bearing text in the context maps you pass
 //	THOTH_DATA_HANDLING_SALT — client-held salt for hash (never sent); default is a random per-process salt
@@ -66,8 +65,8 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	ithoth "github.com/atensecurity/thoth-go/_internal_thoth"
@@ -198,8 +197,8 @@ type Config struct {
 	Enforcement string
 
 	// FailOpen allows tool execution when enforcement infrastructure is
-	// unavailable (network error, 429, or 5xx). Auth failures still block.
-	// Env fallback: THOTH_FAIL_OPEN.
+	// unavailable (network error, timeout, or 5xx). Auth failures and rate
+	// limiting (429) still block. Set in code only: THOTH_FAIL_OPEN is not read.
 	FailOpen bool
 
 	// DataHandlingToolArguments is opt-in withholding of tool-argument values
@@ -229,6 +228,19 @@ type Config struct {
 	// never values) as client_findings. The scan is heuristic.
 	// Env fallback: THOTH_DATA_HANDLING_LOCAL_SCAN.
 	DataHandlingLocalScan string
+}
+
+var failOpenEnvWarned sync.Once
+
+// warnFailOpenEnvIgnored says once that THOTH_FAIL_OPEN, which used to turn fail-open on,
+// is no longer read.
+func warnFailOpenEnvIgnored() {
+	if strings.TrimSpace(os.Getenv("THOTH_FAIL_OPEN")) == "" {
+		return
+	}
+	failOpenEnvWarned.Do(func() {
+		log.Printf("thoth: WARN: THOTH_FAIL_OPEN is set but is no longer honoured; enforcer failures block unless fail-open is set in code (Config.FailOpen: true)")
+	})
 }
 
 func applyEnvFallbacks(cfg Config) Config {
@@ -328,14 +340,7 @@ func applyEnvFallbacks(cfg Config) Config {
 			cfg.Enforcement = os.Getenv("THOTH_ENFORCEMENT")
 		}
 	}
-	if !cfg.FailOpen {
-		if raw := strings.TrimSpace(os.Getenv("THOTH_FAIL_OPEN")); raw != "" {
-			parsed, err := strconv.ParseBool(raw)
-			if err == nil {
-				cfg.FailOpen = parsed
-			}
-		}
-	}
+	warnFailOpenEnvIgnored()
 	if cfg.Timeout == 0 {
 		cfg.Timeout = defaultTimeout
 	}

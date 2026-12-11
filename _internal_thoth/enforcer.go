@@ -193,6 +193,12 @@ var failOpenDecision = EnforcementDecision{
 	Reason:   "enforcer unavailable (fail-open)",
 }
 
+// rateLimitedDecision answers an HTTP 429, with fail-open on or off.
+var rateLimitedDecision = EnforcementDecision{
+	Decision: DecisionBlock,
+	Reason:   "enforcer rate limited (status=429)",
+}
+
 // Check sends a CheckRequest to the enforcer and returns its decision.
 func (c *EnforcerClient) Check(ctx context.Context, check CheckRequest) (EnforcementDecision, error) {
 	approvedScope := check.ApprovedScope
@@ -312,9 +318,15 @@ func (c *EnforcerClient) Check(ctx context.Context, check CheckRequest) (Enforce
 		if billing, ok := billingDecision(resp); ok {
 			return billing, nil
 		}
-		if c.failOpen && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError) {
+		// A 429 is a refusal to decide, not an outage: it blocks whatever the fail-open setting.
+		if resp.StatusCode == http.StatusTooManyRequests {
+			err = fmt.Errorf("thoth: enforcer returned HTTP %d", resp.StatusCode)
+			log.Printf("thoth: ERROR: %v (rate limited), BLOCK", err)
+			return rateLimitedDecision, err
+		}
+		if c.failOpen && resp.StatusCode >= http.StatusInternalServerError {
 			log.Printf(
-				"thoth: WARN: enforcer returned retryable status %d, fail-open fallback to ALLOW",
+				"thoth: WARN: enforcer returned status %d, fail-open fallback to ALLOW",
 				resp.StatusCode,
 			)
 			return EnforcementDecision{
@@ -324,7 +336,7 @@ func (c *EnforcerClient) Check(ctx context.Context, check CheckRequest) (Enforce
 		}
 		err = fmt.Errorf("thoth: enforcer returned HTTP %d", resp.StatusCode)
 		log.Printf("thoth: ERROR: %v, fail-closed fallback to BLOCK", err)
-		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError {
+		if resp.StatusCode >= http.StatusInternalServerError {
 			return EnforcementDecision{
 				Decision: DecisionBlock,
 				Reason:   fmt.Sprintf("enforcer unavailable (status=%d)", resp.StatusCode),

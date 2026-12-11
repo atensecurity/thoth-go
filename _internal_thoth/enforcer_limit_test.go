@@ -59,7 +59,7 @@ func TestEnforcerResponseExactlyAtLimitStillParses(t *testing.T) {
 
 func TestEnforcerUnavailableReasonCarriesStatusWhenFailClosed(t *testing.T) {
 	t.Parallel()
-	for _, status := range []int{http.StatusTooManyRequests, http.StatusBadGateway} {
+	for _, status := range []int{http.StatusInternalServerError, http.StatusBadGateway} {
 		status := status
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
 		dec, _ := NewEnforcerClient(srv.URL, "", false).Check(context.Background(), CheckRequest{ToolName: "t", SessionID: "s"})

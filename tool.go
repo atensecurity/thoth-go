@@ -28,8 +28,9 @@ type ToolFunc func(ctx context.Context, args map[string]any) (any, error)
 //   - DEFER:   execution is deferred; a *PolicyViolationError is returned.
 //
 // Fail-closed by default: if the enforcer is unreachable, the tool call is
-// blocked and a *PolicyViolationError is returned. Set Config.FailOpen (or
-// THOTH_FAIL_OPEN=true) to allow tool execution on infrastructure failures.
+// blocked and a *PolicyViolationError is returned. Set Config.FailOpen in code
+// to allow tool execution on infrastructure failures (network errors, timeouts
+// and 5xx; a 429 always blocks).
 //
 // Example:
 //
