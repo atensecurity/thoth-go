@@ -205,7 +205,7 @@ or other services do with the values.
 
 ## Notes
 
-- The enforcement mode is set in code with `Config.Enforcement`; the default is `block`. The `THOTH_ENFORCEMENT_MODE` and `THOTH_ENFORCEMENT` variables are not read.
+- Whether an agent observes or enforces is set in Thoth for the agent, not in code: in the dashboard, with `thothctl agents mode set`, with the Terraform resource `thoth_agent_enforcement`, or through the configuration MCP server. A signed-in admin makes that change. The SDK always applies Thoth's decision: ALLOW runs the tool, BLOCK and DEFER return a `*PolicyViolationError`, STEP_UP holds the call until a person decides, and MODIFY applies the rewrite or refuses. An agent in observe gets ALLOW, and Thoth records what enforcing would have done. `Config.Enforcement` is kept for compatibility and only labels the request; a value other than `block` logs one warning. The `THOTH_ENFORCEMENT_MODE` and `THOTH_ENFORCEMENT` variables are not read.
 - Enforcement is fail-closed by default. Set `Config.FailOpen` in code to allow tool execution when the enforcer is unavailable (network error, timeout or 5xx). The `THOTH_FAIL_OPEN` variable is not read. A rate-limited check (HTTP 429) always blocks, with the reason `enforcer rate limited (status=429)`. Auth failures remain blocked.
 - `PolicyViolationError` includes `DecisionReasonCode` and `ActionClassification` for deterministic policy analytics.
 - `StepUpRequiredError` is returned when a pending step-up approval is surfaced with a hold token; step-up timeout/deny outcomes remain `PolicyViolationError` blocks.

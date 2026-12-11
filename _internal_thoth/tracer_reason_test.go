@@ -64,7 +64,8 @@ func TestWrapTool_CallerSeesSpecificBlockReason(t *testing.T) {
 }
 
 // Safety: outages with fail-open on still allow exactly as before; with it off they block
-// with the generic reason family. Observe mode never blocks.
+// with the generic reason family. The observe label changes nothing: an answer the SDK
+// cannot read blocks whatever the label or fail-open.
 func TestWrapTool_ReasonChangeNeverTurnsOutageIntoDifferentOutcome(t *testing.T) {
 	t.Parallel()
 	for _, code := range []int{http.StatusServiceUnavailable, http.StatusInternalServerError} {
@@ -85,8 +86,9 @@ func TestWrapTool_ReasonChangeNeverTurnsOutageIntoDifferentOutcome(t *testing.T)
 	defer garbage.Close()
 	for _, failOpen := range []bool{true, false} {
 		ran, err := wrappedCall(t, garbage.URL, failOpen, thoth.Observe, nil)
-		if err != nil || !ran {
-			t.Errorf("observe failOpen=%v: ran=%v err=%v, want the tool to run", failOpen, ran, err)
+		var pve *thoth.PolicyViolationError
+		if !errors.As(err, &pve) || ran {
+			t.Errorf("observe label failOpen=%v: ran=%v err=%v, want blocked", failOpen, ran, err)
 		}
 	}
 }

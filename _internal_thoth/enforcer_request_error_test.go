@@ -513,14 +513,16 @@ func TestOversizedOrMalformedHealthBodyIsUnsupported(t *testing.T) {
 	}
 }
 
-func TestTracerObserveRunsToolAndRecordsFlag(t *testing.T) {
+// The observe label still sends the argument-free record, but the call is blocked:
+// the label no longer changes what the SDK does.
+func TestTracerObserveLabelBlocksAndRecordsFlag(t *testing.T) {
 	f := newFakeEnforcer(t, true)
 	cfg := ApplyConfigDefaults(Config{AgentID: "a", TenantID: "t", Enforcement: Observe, EnforcerURL: f.srv.URL})
 	tracer := NewTracer(cfg, NewSessionContext(cfg), nil)
 	ran := false
 	_, err := tracer.WrapTool("x", func(ctx context.Context, args ...any) (any, error) { ran = true; return nil, nil })(context.Background(), map[string]any{"v": math.NaN()})
-	if err != nil || !ran {
-		t.Fatalf("observe must run the tool: ran=%v err=%v", ran, err)
+	if err == nil || ran {
+		t.Fatalf("a request that cannot be built must block whatever the label: ran=%v err=%v", ran, err)
 	}
 	if len(f.bodies()) != 1 || !bytes.Contains(f.bodies()[0], []byte(`"client_request_error":"non_finite_number"`)) {
 		t.Fatalf("bodies: %q", f.bodies())

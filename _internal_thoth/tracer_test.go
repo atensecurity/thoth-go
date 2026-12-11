@@ -129,35 +129,94 @@ func TestWrapTool_BlockedToolReturnsPolicyViolationError(t *testing.T) {
 	}
 }
 
-func TestWrapTool_ObserveMode_NeverBlocks(t *testing.T) {
-	t.Parallel()
-	srv := makeDecisionServer(t, thoth.DecisionBlock)
-	defer srv.Close()
+// The client's Enforcement only labels the request: the SDK applies the decision
+// Thoth returns. Whether an agent observes or enforces is set in Thoth for the agent.
+var clientModes = []thoth.EnforcementMode{thoth.Observe, thoth.StepUp, thoth.Progressive}
 
-	cfg := thoth.Config{
-		AgentID:     "a",
-		TenantID:    "t",
-		Enforcement: thoth.Observe,
-		EnforcerURL: srv.URL,
-	}
-	cfg = thoth.ApplyConfigDefaults(cfg)
-	sess := thoth.NewSessionContext(cfg)
-	tracer := thoth.NewTracer(cfg, sess, nil)
+// decisionServer answers /v1/enforce with dec, records the mode label it was sent,
+// and approves any hold with holdResult.
+func decisionServer(t *testing.T, dec thoth.EnforcementDecision, holdResult thoth.DecisionType, sentMode *string) *httptest.Server {
+	t.Helper()
+	var mu sync.Mutex
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/v1/enforce" {
+			var body struct {
+				EnforcementMode string `json:"enforcement_mode"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			*sentMode = body.EnforcementMode
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(dec)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(thoth.EnforcementDecision{Decision: holdResult, Reason: "approver decided"})
+	}))
+}
 
-	called := false
-	fn := func(ctx context.Context, args ...any) (any, error) {
-		called = true
+func runWithMode(t *testing.T, url string, mode thoth.EnforcementMode) (ran bool, err error) {
+	t.Helper()
+	cfg := thoth.ApplyConfigDefaults(thoth.Config{AgentID: "a", TenantID: "t", Enforcement: mode, EnforcerURL: url})
+	tracer := thoth.NewTracerWithStepUpTimeout(cfg, thoth.NewSessionContext(cfg), nil, 500)
+	_, err = tracer.WrapTool("any_tool", func(ctx context.Context, args ...any) (any, error) {
+		ran = true
 		return toolResultOK, nil
-	}
+	})(context.Background())
+	return ran, err
+}
 
-	wrapped := tracer.WrapTool("any_tool", fn)
-	_, err := wrapped(context.Background())
-
-	if err != nil {
-		t.Fatalf("Observe mode should never block, got: %v", err)
+func TestWrapTool_ClientModeAppliesThothsDecision(t *testing.T) {
+	t.Parallel()
+	shadow := map[string]any{"shadow_decision": map[string]any{"decision": "BLOCK", "reason_code": "policy_block"}}
+	cases := []struct {
+		name    string
+		dec     thoth.EnforcementDecision
+		hold    thoth.DecisionType
+		wantRan bool
+	}{
+		{"block refuses", thoth.EnforcementDecision{Decision: thoth.DecisionBlock, Reason: "blocked by policy"}, "", false},
+		{"defer refuses", thoth.EnforcementDecision{Decision: thoth.DecisionDefer, Reason: "need context"}, "", false},
+		{"step-up held then approved runs", thoth.EnforcementDecision{Decision: thoth.DecisionStepUp, HoldToken: "tok-1"}, thoth.DecisionAllow, true},
+		{"step-up held then denied refuses", thoth.EnforcementDecision{Decision: thoth.DecisionStepUp, HoldToken: "tok-1"}, thoth.DecisionBlock, false},
+		{"allow runs", thoth.EnforcementDecision{Decision: thoth.DecisionAllow}, "", true},
+		// An agent observing in Thoth: ALLOW, with the would-be decision kept server-side.
+		{"observing agent runs", thoth.EnforcementDecision{Decision: thoth.DecisionAllow, DecisionEvidence: shadow}, "", true},
 	}
-	if !called {
-		t.Error("function should be called in Observe mode")
+	for _, mode := range append([]thoth.EnforcementMode{thoth.Block}, clientModes...) {
+		for _, tc := range cases {
+			var sent string
+			srv := decisionServer(t, tc.dec, tc.hold, &sent)
+			ran, err := runWithMode(t, srv.URL, mode)
+			srv.Close()
+			if ran != tc.wantRan {
+				t.Errorf("mode=%s %s: ran=%v err=%v, want ran=%v", mode, tc.name, ran, err, tc.wantRan)
+			}
+			if !tc.wantRan {
+				var pve *thoth.PolicyViolationError
+				if !errors.As(err, &pve) {
+					t.Errorf("mode=%s %s: err=%v, want PolicyViolationError", mode, tc.name, err)
+				}
+			} else if err != nil {
+				t.Errorf("mode=%s %s: err=%v", mode, tc.name, err)
+			}
+			if sent != string(mode) {
+				t.Errorf("mode=%s %s: sent enforcement_mode %q, want the label %q", mode, tc.name, sent, mode)
+			}
+		}
+	}
+}
+
+func TestWrapTool_ObserveLabel_EnforcerOutageFailsClosed(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	ran, err := runWithMode(t, srv.URL, thoth.Observe)
+	var pve *thoth.PolicyViolationError
+	if ran || !errors.As(err, &pve) {
+		t.Fatalf("observe label with fail-open off: ran=%v err=%v, want blocked", ran, err)
 	}
 }
 

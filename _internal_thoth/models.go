@@ -17,17 +17,19 @@ func tenantScopedEventID(tenantID string) string {
 	return tenant + ":" + uuid.NewString()
 }
 
-// EnforcementMode controls how Thoth responds to policy violations.
+// EnforcementMode is the mode label a client sends with each request. It does
+// not change what the SDK does: the SDK applies the decision Thoth returns, and
+// whether an agent observes or enforces is set in Thoth for the agent.
 type EnforcementMode string
 
 const (
-	// Observe logs the violation but never blocks.
+	// Observe labels requests "observe".
 	Observe EnforcementMode = "observe"
-	// StepUp pauses execution and requires step-up authentication before proceeding.
+	// StepUp labels requests "step_up".
 	StepUp EnforcementMode = "step_up"
-	// Block immediately returns a PolicyViolationError on any violation.
+	// Block labels requests "block" (the default).
 	Block EnforcementMode = "block"
-	// Progressive escalates: first violation → step-up, subsequent → block.
+	// Progressive labels requests "progressive".
 	Progressive EnforcementMode = "progressive"
 )
 
@@ -296,7 +298,8 @@ type Config struct {
 	IdentityBinding map[string]any
 	// ApprovedScope lists the tool names this agent is authorized to call.
 	ApprovedScope []string
-	// Enforcement controls the response mode on policy violations.
+	// Enforcement is the mode label sent with each request (default Block). It
+	// does not change enforcement: the SDK applies the decision Thoth returns.
 	Enforcement EnforcementMode
 	// EnforcerURL is the base URL of the enforcement service.
 	// Defaults to APIURL when provided, otherwise "http://enforcer:8080".

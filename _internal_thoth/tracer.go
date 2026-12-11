@@ -143,28 +143,10 @@ func (t *Tracer) buildWrapped(name string, fn ToolFunc) ToolFunc {
 		)
 		startedAt := time.Now()
 
-		if t.cfg.Enforcement == Observe {
-			var finalDecision *EnforcementDecision
-			dec, err := t.enforcer.Check(ctx, checkReq)
-			if err != nil {
-				reason := dec.Reason
-				if reason == "" {
-					reason = "enforcer unavailable"
-				}
-				log.Printf("thoth: observe: %s for %q: %v", reason, name, err)
-			} else {
-				t.logDecision(
-					name,
-					checkReq.EnforcementTraceID,
-					checkReq.ActionAttestationID,
-					dec,
-					"observe",
-				)
-				finalDecision = &dec
-			}
-			return t.runTool(ctx, name, fn, args, sessionToolCalls, startedAt, finalDecision, baseMetadata)
-		}
-
+		// The decision is Thoth's: t.cfg.Enforcement only labels the request.
+		// Whether the agent observes or enforces is set in Thoth for the agent;
+		// an observing agent gets ALLOW with the would-be decision recorded
+		// server-side (decision_evidence.shadow_decision).
 		dec, err := t.enforcer.Check(ctx, checkReq)
 		if err != nil {
 			log.Printf("thoth: warn: enforcer check failed for %q: %v", name, err)

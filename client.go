@@ -190,9 +190,11 @@ type Config struct {
 	// default). Set a shorter value for unattended jobs.
 	StepUpTimeout time.Duration
 
-	// Enforcement controls how policy violations are handled.
-	// Default: "block". Set in code only: THOTH_ENFORCEMENT_MODE and
-	// THOTH_ENFORCEMENT are not read.
+	// Enforcement is kept for compatibility and only labels the request
+	// (default "block"). It does not change enforcement: the SDK applies the
+	// decision Thoth returns, and whether the agent observes or enforces is set
+	// in Thoth for the agent. A value other than "block" logs one warning.
+	// THOTH_ENFORCEMENT_MODE and THOTH_ENFORCEMENT are not read.
 	Enforcement string
 
 	// FailOpen allows tool execution when enforcement infrastructure is
@@ -261,7 +263,20 @@ func warnEnforcementEnvIgnored() {
 		verb = "are"
 	}
 	enforcementEnvWarned.Do(func() {
-		log.Printf("thoth: WARN: %s %s set but %s no longer honoured; the enforcement mode is set in code (Config.Enforcement) and defaults to block", strings.Join(set, " and "), verb, verb)
+		log.Printf("thoth: WARN: %s %s set but %s no longer honoured; whether an agent observes or enforces is set in Thoth for the agent", strings.Join(set, " and "), verb, verb)
+	})
+}
+
+var clientEnforcementWarned sync.Once
+
+// warnClientEnforcementIgnored says once that Config.Enforcement, set to
+// something other than the default, no longer changes enforcement.
+func warnClientEnforcementIgnored(mode ithoth.EnforcementMode) {
+	if mode == ithoth.Block {
+		return
+	}
+	clientEnforcementWarned.Do(func() {
+		log.Printf("thoth: WARN: Config.Enforcement=%q is set but no longer changes enforcement; whether an agent observes or enforces is set in Thoth for the agent, and the SDK applies Thoth's decision", string(mode))
 	})
 }
 
@@ -435,6 +450,7 @@ func NewClient(cfg Config) (*Client, error) {
 	}
 	internalCfg := toInternalConfig(cfg)
 	internalCfg.DataHandling = dh
+	warnClientEnforcementIgnored(internalCfg.Enforcement)
 	emitter := ithoth.NewHTTPEmitterWithEventIngestToken(
 		internalCfg.APIURL,
 		internalCfg.APIKey,

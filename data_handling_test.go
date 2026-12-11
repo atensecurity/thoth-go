@@ -462,15 +462,18 @@ func TestSessionsShareTheClientsDataHandling(t *testing.T) {
 	}
 }
 
-func TestObserveModeWithholdsToo(t *testing.T) {
+// A client labelled observe withholds values too, and applies Thoth's decision:
+// a rewrite of withheld arguments is refused, as it is for any other label.
+func TestObserveLabelWithholdsToo(t *testing.T) {
 	srv := newDHServer(t, map[string]any{"decision": "MODIFY", "modified_tool_args": map[string]any{"to": "x"}})
 	client := dhClient(t, srv.URL, func(c *sdk.Config) {
 		c.DataHandlingToolArguments = "hash"
 		c.Enforcement = "observe"
 	})
-	got, ran, err := callSend(t, client, dhArgs())
-	if err != nil || !ran || got["to"] != "alice@corp.example.com" {
-		t.Fatalf("observe always runs the original arguments: ran=%v err=%v got=%v", ran, err, got)
+	_, ran, err := callSend(t, client, dhArgs())
+	var pve *sdk.PolicyViolationError
+	if !errors.As(err, &pve) || ran {
+		t.Fatalf("a rewrite of withheld arguments must be refused whatever the label: ran=%v err=%v", ran, err)
 	}
 	if strings.Contains(srv.everything(), "CANARY") {
 		t.Error("observe leaked")
