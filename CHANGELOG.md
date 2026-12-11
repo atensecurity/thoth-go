@@ -4,6 +4,8 @@ All notable changes to `thoth-go` are documented in this file.
 
 ## Unreleased
 
+## 0.1.26 - 2026-12-11
+
 ### Changed
 
 - **Upgrade note: fail-open is now set in code only.** The SDK no longer reads `THOTH_FAIL_OPEN`. If you turned fail-open on with that variable, set it in code: `Config{FailOpen: true}`. If the variable is set, the SDK logs one warning, and enforcer failures block unless fail-open is set in code. The default is unchanged: off.
