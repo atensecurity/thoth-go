@@ -183,7 +183,9 @@ func TestNewClientFromEnv_UsesTHOTHENVIRONMENTFallback(t *testing.T) {
 	}
 }
 
-func TestNewClientFromEnv_UsesTHOTHEnforcementModeFallback(t *testing.T) {
+// The enforcement mode is set in code only: the environment cannot change what the
+// client sends, and with nothing set in code the default (block) applies.
+func TestNewClientFromEnv_IgnoresEnforcementModeVariables(t *testing.T) {
 	var got capturedEnforceRequest
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != enforcePath {
@@ -202,7 +204,8 @@ func TestNewClientFromEnv_UsesTHOTHEnforcementModeFallback(t *testing.T) {
 	t.Setenv("THOTH_TENANT_ID", "env-tenant")
 	t.Setenv("THOTH_AGENT_ID", "env-agent")
 	t.Setenv("THOTH_API_URL", srv.URL)
-	t.Setenv("THOTH_ENFORCEMENT_MODE", "step_up")
+	t.Setenv("THOTH_ENFORCEMENT_MODE", "observe")
+	t.Setenv("THOTH_ENFORCEMENT", "observe")
 
 	client, err := sdk.NewClient(sdk.Config{})
 	if err != nil {
@@ -217,8 +220,8 @@ func TestNewClientFromEnv_UsesTHOTHEnforcementModeFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WrapTool with env fallback: unexpected error: %v", err)
 	}
-	if got.EnforcementMode != "step_up" {
-		t.Fatalf("enforcement_mode = %q, want %q", got.EnforcementMode, "step_up")
+	if got.EnforcementMode != "block" {
+		t.Fatalf("enforcement_mode = %q, want %q", got.EnforcementMode, "block")
 	}
 }
 

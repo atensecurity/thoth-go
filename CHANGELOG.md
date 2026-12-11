@@ -4,6 +4,10 @@ All notable changes to `thoth-go` are documented in this file.
 
 ## Unreleased
 
+### Changed
+
+- **Upgrade note: the enforcement mode is now set in code only.** The SDK no longer reads `THOTH_ENFORCEMENT_MODE` or its older alias `THOTH_ENFORCEMENT`. If you set the mode with either variable, set it in code: `Config{Enforcement: "..."}`. If either variable is set, the SDK logs one warning, and the client uses the mode set in code, or `block` when none is set. The default is unchanged: `block`.
+
 ## 0.1.26 - 2026-12-11
 
 ### Changed

@@ -34,8 +34,6 @@
 //	THOTH_API_URL    — tenant API base URL (enforcement + events); default https://api.atensecurity.com
 //	THOTH_ENV        — environment scope (default: prod)
 //	THOTH_ENVIRONMENT — alternate environment scope key (default: prod)
-//	THOTH_ENFORCEMENT_MODE — enforcement mode override (default: block)
-//	THOTH_ENFORCEMENT — legacy alias for enforcement mode override
 //	THOTH_ENFORCEMENT_TRACE_ID — explicit cross-service trace ID override
 //	THOTH_ACTION_ATTESTATION_ID — optional per-action attestation ID override
 //	THOTH_USER_ID    — user identifier for policy evaluation (default "system")
@@ -193,7 +191,8 @@ type Config struct {
 	StepUpTimeout time.Duration
 
 	// Enforcement controls how policy violations are handled.
-	// Default: "block".
+	// Default: "block". Set in code only: THOTH_ENFORCEMENT_MODE and
+	// THOTH_ENFORCEMENT are not read.
 	Enforcement string
 
 	// FailOpen allows tool execution when enforcement infrastructure is
@@ -240,6 +239,29 @@ func warnFailOpenEnvIgnored() {
 	}
 	failOpenEnvWarned.Do(func() {
 		log.Printf("thoth: WARN: THOTH_FAIL_OPEN is set but is no longer honoured; enforcer failures block unless fail-open is set in code (Config.FailOpen: true)")
+	})
+}
+
+var enforcementEnvWarned sync.Once
+
+// warnEnforcementEnvIgnored says once that THOTH_ENFORCEMENT_MODE and THOTH_ENFORCEMENT,
+// which used to set the enforcement mode, are no longer read.
+func warnEnforcementEnvIgnored() {
+	var set []string
+	for _, name := range []string{"THOTH_ENFORCEMENT_MODE", "THOTH_ENFORCEMENT"} {
+		if strings.TrimSpace(os.Getenv(name)) != "" {
+			set = append(set, name)
+		}
+	}
+	if len(set) == 0 {
+		return
+	}
+	verb := "is"
+	if len(set) > 1 {
+		verb = "are"
+	}
+	enforcementEnvWarned.Do(func() {
+		log.Printf("thoth: WARN: %s %s set but %s no longer honoured; the enforcement mode is set in code (Config.Enforcement) and defaults to block", strings.Join(set, " and "), verb, verb)
 	})
 }
 
@@ -334,13 +356,8 @@ func applyEnvFallbacks(cfg Config) Config {
 	if cfg.ActionAttestationID == "" {
 		cfg.ActionAttestationID = os.Getenv("THOTH_ACTION_ATTESTATION_ID")
 	}
-	if cfg.Enforcement == "" {
-		cfg.Enforcement = os.Getenv("THOTH_ENFORCEMENT_MODE")
-		if cfg.Enforcement == "" {
-			cfg.Enforcement = os.Getenv("THOTH_ENFORCEMENT")
-		}
-	}
 	warnFailOpenEnvIgnored()
+	warnEnforcementEnvIgnored()
 	if cfg.Timeout == 0 {
 		cfg.Timeout = defaultTimeout
 	}

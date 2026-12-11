@@ -26,7 +26,6 @@ export THOTH_USER_ID="user-123"
 export THOTH_APPROVED_SCOPE="read_file,search_docs"
 export THOTH_SESSION_INTENT="triage"
 export THOTH_EVENT_INGEST_TOKEN="ingest-token-optional"
-export THOTH_ENFORCEMENT_MODE="block" # optional override; default is block (deny)
 export THOTH_LOG_LEVEL="DEBUG" # optional; falls back to LOG_LEVEL when unset
 export THOTH_DATA_HANDLING_TOOL_ARGUMENTS="redact" # optional: hash | redact | drop (see "Withholding values from Thoth")
 export THOTH_DATA_HANDLING_PROMPTS="hash"          # optional: hash | drop
@@ -206,6 +205,7 @@ or other services do with the values.
 
 ## Notes
 
+- The enforcement mode is set in code with `Config.Enforcement`; the default is `block`. The `THOTH_ENFORCEMENT_MODE` and `THOTH_ENFORCEMENT` variables are not read.
 - Enforcement is fail-closed by default. Set `Config.FailOpen` in code to allow tool execution when the enforcer is unavailable (network error, timeout or 5xx). The `THOTH_FAIL_OPEN` variable is not read. A rate-limited check (HTTP 429) always blocks, with the reason `enforcer rate limited (status=429)`. Auth failures remain blocked.
 - `PolicyViolationError` includes `DecisionReasonCode` and `ActionClassification` for deterministic policy analytics.
 - `StepUpRequiredError` is returned when a pending step-up approval is surfaced with a hold token; step-up timeout/deny outcomes remain `PolicyViolationError` blocks.
