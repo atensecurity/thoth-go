@@ -300,7 +300,7 @@ var (
 	flaggedIdentifierFields = []string{
 		"RequestID", "AgentID", "TenantID", "UserID", "ToolName", "SessionID", "IdentityBinding",
 		"ApprovedScope", "SessionToolCalls", "EnforcementMode", "Environment", "TraceID",
-		"ActionAttestationID", "OccurredAt", "DataClassification", "ClientRequestError",
+		"ActionAttestationID", "OccurredAt", "PromptRef", "DataClassification", "ClientRequestError",
 	}
 	// flaggedContextFields are free text or caller context: sent only when no
 	// data handling is configured (as before), because this request skips the

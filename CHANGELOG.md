@@ -4,6 +4,10 @@ All notable changes to `thoth-go` are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- `thoth.WithPromptRef(ctx, "<id>")` names the prompt behind the governed calls made with the returned context, by your own ID for it, such as a message or trace ID. Thoth records the ID with each decision, so a reviewer can find the prompt in your logs. Use 1 to 128 letters, digits, `.`, `_`, `:` or `-`; an ID that does not fit is left out with a warning. The ID never affects a decision, and Thoth never receives the prompt through it.
+
 ## 0.1.27 - 2026-12-11
 
 ### Changed

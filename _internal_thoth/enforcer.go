@@ -34,6 +34,7 @@ type enforcerRequest struct {
 	TraceID              string          `json:"enforcement_trace_id,omitempty"`
 	ActionAttestationID  string          `json:"action_attestation_id,omitempty"`
 	OccurredAt           time.Time       `json:"occurred_at"`
+	PromptRef            string          `json:"prompt_ref,omitempty"`
 	SessionIntent        string          `json:"session_intent,omitempty"`
 	Purpose              string          `json:"purpose,omitempty"`
 	DataClassification   string          `json:"data_classification,omitempty"`
@@ -230,6 +231,7 @@ func (c *EnforcerClient) Check(ctx context.Context, check CheckRequest) (Enforce
 		TraceID:              check.EnforcementTraceID,
 		ActionAttestationID:  actionAttestationID,
 		OccurredAt:           time.Now().UTC(),
+		PromptRef:            promptRefFrom(ctx),
 		SessionIntent:        check.SessionIntent,
 		Purpose:              check.Purpose,
 		DataClassification:   check.DataClassification,
