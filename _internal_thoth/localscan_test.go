@@ -10,7 +10,7 @@ import (
 	"unicode"
 )
 
-const pinnedRulesetHash = "9e7e25ec9d1f280b12f6006726cfc9efdaf5a0dc24585b08eb513e140ff3ae46"
+const pinnedRulesetHash = "f1efa71400ed5c123b4fad9c0a2a77a87f519774bb67c40a812e3149520ccc61"
 
 type goldenCase struct {
 	ID        string         `json:"id"`
@@ -147,8 +147,8 @@ func TestGoldenCases(t *testing.T) {
 			t.Errorf("golden has no %q group", g)
 		}
 	}
-	if len(cases) != 216 {
-		t.Errorf("%d golden cases, want 216", len(cases))
+	if len(cases) != 219 {
+		t.Errorf("%d golden cases, want 219", len(cases))
 	}
 	for _, c := range cases {
 		if c.Group == "known_divergence" {

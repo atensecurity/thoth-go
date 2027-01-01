@@ -4,6 +4,14 @@ All notable changes to `thoth-go` are documented in this file.
 
 ## Unreleased
 
+### Changed
+
+- The local scan counts a labelled date of birth with a year up to 2029; it stopped at 2026. The
+  scanner's ruleset hash changes to `f1efa71400ed5c123b4fad9c0a2a77a87f519774bb67c40a812e3149520ccc61`. If your
+  workspace accepts local scans, add this hash to `accepted_scanner_ruleset_hashes` before you upgrade,
+  and keep the earlier one until every client is upgraded. Otherwise calls that withhold their
+  arguments are treated as if no scan had run, and some are held for approval.
+
 ### Added
 
 - `thoth.WithPromptRef(ctx, "<id>")` names the prompt behind the governed calls made with the returned context, by your own ID for it, such as a message or trace ID. Thoth records the ID with each decision, so a reviewer can find the prompt in your logs. Use 1 to 128 letters, digits, `.`, `_`, `:` or `-`; an ID that does not fit is left out with a warning. The ID never affects a decision, and Thoth never receives the prompt through it.

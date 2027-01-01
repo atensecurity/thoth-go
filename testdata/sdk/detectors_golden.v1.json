@@ -2,7 +2,7 @@
  "spec": "thoth-detectors-golden",
  "spec_version": 1,
  "ruleset_id": "thoth-detectors.v1",
- "ruleset_hash": "9e7e25ec9d1f280b12f6006726cfc9efdaf5a0dc24585b08eb513e140ff3ae46",
+ "ruleset_hash": "f1efa71400ed5c123b4fad9c0a2a77a87f519774bb67c40a812e3149520ccc61",
  "how_to_use": "For each case run your scanner on tool_name, arguments and (when present) metadata, and compare scanned and findings exactly (order included) with 'expected'. Cases with source 'server' were generated from the enforcer; 'spec' cases express a rule the server does not apply (scanner bounds). Group 'known_divergence' records what the Python server answers for text where Unicode and ASCII regex semantics differ; skip it for conformance.",
  "cases": [
   {
@@ -1408,6 +1408,72 @@
    "tool_name": "tool",
    "arguments": {
     "text": "2026-11-08T10:15:30Z INFO started born=true"
+   },
+   "source": "server",
+   "expected": {
+    "scanned": [
+     "dlp",
+     "sensitive_path",
+     "egress_host",
+     "recipient"
+    ],
+    "findings": []
+   }
+  },
+  {
+   "id": "dlp.dob_year_2027",
+   "group": "dlp",
+   "tool_name": "tool",
+   "arguments": {
+    "text": "DOB: 2027-01-01"
+   },
+   "source": "server",
+   "expected": {
+    "scanned": [
+     "dlp",
+     "sensitive_path",
+     "egress_host",
+     "recipient"
+    ],
+    "findings": [
+     {
+      "kind": "dlp",
+      "category": "dob",
+      "count": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "dlp.dob_last_year_covered",
+   "group": "dlp",
+   "tool_name": "tool",
+   "arguments": {
+    "text": "born December 31, 2029"
+   },
+   "source": "server",
+   "expected": {
+    "scanned": [
+     "dlp",
+     "sensitive_path",
+     "egress_host",
+     "recipient"
+    ],
+    "findings": [
+     {
+      "kind": "dlp",
+      "category": "dob",
+      "count": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "dlp.dob_first_year_not_covered",
+   "group": "dlp",
+   "tool_name": "tool",
+   "arguments": {
+    "text": "DOB: 2030-01-01"
    },
    "source": "server",
    "expected": {
